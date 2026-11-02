@@ -3,6 +3,7 @@ package com.lg.monkeymusicplayer.data.repository
 import android.content.ContentValues
 import android.content.Context
 import android.media.MediaScannerConnection
+import android.net.Uri
 import android.provider.MediaStore
 import com.lg.monkeymusicplayer.R
 import com.lg.monkeymusicplayer.core.lyrics.LrcLibService
@@ -55,52 +56,54 @@ class MusicRepository(
     ) = withContext(Dispatchers.IO) {
         val allScannedIds = mutableSetOf<Long>()
         try {
-            // IDs ya presentes en Room antes de empezar el scan.
-            // insertSongs usa IGNORE, por lo que canciones nuevas se insertan completas
-            // y canciones existentes se saltan (preservando genre editado por el usuario).
-            // Para canciones existentes usamos updateSongMetadata, que actualiza todos
-            // los campos EXCEPTO genre — evitando que MediaStore sobrescriba ediciones.
             val existingIds = musicDao.getAllIds().toSet()
 
             scanner.scan(
                 excludedPaths = excludedFolders.excludedFolders.value,
-                existingIds   = existingIds,        // OPT-2: el scanner evita leer ReplayGain para IDs existentes
+                existingIds   = existingIds,
                 onProgress    = onProgress,
                 onSongsFound  = { songsBatch ->
                     val newSongs = mutableListOf<SongEntity>()
                     val oldSongs = mutableListOf<SongEntity>()
+
                     for (song in songsBatch) {
-                        if (song.id in existingIds) oldSongs.add(song.toEntity())
-                        else newSongs.add(song.toEntity())
+                        val existing = if (song.volumeName != null && song.mediaStoreId != null) {
+                            musicDao.findByOrigin(song.volumeName, song.mediaStoreId)
+                        } else null
+
+                        val match = existing ?: musicDao.findByPath(song.path)
+
+                        if (match != null) {
+                            val entity = song.copy(id = match.id).toEntity()
+                            oldSongs.add(entity)
+                            allScannedIds.add(match.id)
+                        } else {
+                            val entity = song.copy(id = 0L).toEntity()
+                            newSongs.add(entity)
+                        }
                     }
-                    if (newSongs.isNotEmpty()) musicDao.insertSongs(newSongs)
-                    // OPT-3: batch en una sola transacción Room en lugar de N transacciones
-                    if (oldSongs.isNotEmpty()) musicDao.updateSongMetadataBatch(oldSongs)
-                    allScannedIds.addAll(songsBatch.map { it.id })
+
+                    if (newSongs.isNotEmpty()) {
+                        val insertedIds = musicDao.insertSongs(newSongs)
+                        insertedIds.filter { it > 0L }.forEach { allScannedIds.add(it) }
+                    }
+                    if (oldSongs.isNotEmpty()) {
+                        musicDao.updateSongMetadataBatch(oldSongs)
+                    }
                 }
             )
 
-            // ── FIX 1: diff en Kotlin para evitar SQLiteException con >999 IDs ──
-            // "DELETE FROM songs WHERE id NOT IN (:currentIds)" falla si currentIds > ~999
-            // porque SQLite limita las variables bind a 999 por query.
-            // Solución: obtener los IDs almacenados → calcular huérfanos → borrar solo esos.
-            // Los huérfanos (canciones borradas del dispositivo) suelen ser 0 o pocos,
-            // por lo que la lista para deleteSongsByIds es siempre pequeña.
-            if (allScannedIds.isNotEmpty()) {
-                val storedIds = musicDao.getAllIds().toSet()
-                val orphanIds = storedIds - allScannedIds
-                if (orphanIds.isNotEmpty()) {
-                    // deleteSongsByIds usa IN (:ids) con la lista de huérfanos (normalmente pequeña)
-                    musicDao.deleteSongsByIds(orphanIds.toList())
-                }
+            // Limpieza de canciones eliminadas del almacenamiento
+            val storedSongs = musicDao.getAllSongs()
+            val validScannedSet = allScannedIds.toSet()
+            val orphanIds = storedSongs.filter { it.id !in validScannedSet && it.id > 0L }.map { it.id }
+            if (orphanIds.isNotEmpty()) {
+                musicDao.deleteSongsByIds(orphanIds)
             }
         } catch (e: Exception) {
             Timber.e(e, "refreshMusicDatabase failed after scanning ${allScannedIds.size} songs")
         } finally {
             scanner.invalidateGenreCache()
-            // Leer ReplayGain en background post-scan para no bloquear el escaneo principal.
-            // Mp3File() lee el archivo completo (~50-200ms/archivo); con 800 canciones
-            // son ~2 minutos secuenciales — inaceptable dentro del scan principal.
             ReplayGainWorker.schedule(context)
         }
     }
@@ -149,15 +152,6 @@ class MusicRepository(
         musicDao.getSongsByIds(songIds).map { it.toDomainModel() }
     }
 
-    /**
-     * Actualiza los tags ID3 de un archivo MP3 y sincroniza Room + MediaStore.
-     *
-     * Flujo:
-     *  1. Resolver la ruta física del archivo desde MediaStore.
-     *  2. Copiar al caché, editar tags con mp3agic, copiar de vuelta.
-     *  3. Notificar a MediaStore y MediaScanner.
-     *  4. Actualizar Room → UI se refresca via Flow.
-     */
     suspend fun updateSongTags(
         song: Song,
         newTitle: String,
@@ -179,38 +173,25 @@ class MusicRepository(
 
             try {
                 originalFile.copyTo(tempFile, overwrite = true)
-
                 val mp3File = Mp3File(tempFile.absolutePath)
 
-                // Siempre escribir en un tag ID3v2.4 fresco para evitar problemas
-                // con frames heredados en formato ID3v2.3/v2.2 que contienen el género
-                // codificado como índice numérico "(N)Description" (e.g. "(17)Rock").
-                // Si se llama setGenreDescription() sobre ese frame existente, mp3agic
-                // concatena el texto nuevo → "Rock, Rock".
-                // La solución es descartar el tag existente y crear uno ID3v24Tag limpio,
-                // copiando solo los campos que nos interesan. Esto garantiza que TCON
-                // contenga únicamente el texto libre, sin índice heredado.
                 val existingTag: com.mpatric.mp3agic.ID3v2? =
                     if (mp3File.hasId3v2Tag()) mp3File.id3v2Tag else null
 
                 val tag = ID3v24Tag()
-                // Preservar album art si existía
                 existingTag?.albumImage?.let { art ->
                     tag.setAlbumImage(art, existingTag.albumImageMimeType ?: "image/jpeg")
                 }
-                // Preservar otros campos que no editamos
                 existingTag?.track?.let { tag.track = it }
                 existingTag?.year?.let { tag.year = it }
 
                 tag.title = newTitle
                 tag.artist = newArtist
                 tag.album = newAlbum
-                // TCON se escribe como texto libre puro — sin índice numérico heredado.
                 tag.genreDescription = newGenre
 
                 mp3File.id3v2Tag = tag
                 mp3File.save(editedFile.absolutePath)
-
                 editedFile.copyTo(originalFile, overwrite = true)
 
             } catch (e: Exception) {
@@ -220,17 +201,19 @@ class MusicRepository(
                 editedFile.delete()
             }
 
-            val values = ContentValues().apply {
-                put(MediaStore.Audio.Media.TITLE, newTitle)
-                put(MediaStore.Audio.Media.ARTIST, newArtist)
-                put(MediaStore.Audio.Media.ALBUM, newAlbum)
+            if (song.mediaStoreId != null && song.mediaStoreId > 0L) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Audio.Media.TITLE, newTitle)
+                    put(MediaStore.Audio.Media.ARTIST, newArtist)
+                    put(MediaStore.Audio.Media.ALBUM, newAlbum)
+                }
+                context.contentResolver.update(
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    values,
+                    "${MediaStore.Audio.Media._ID} = ?",
+                    arrayOf(song.mediaStoreId.toString())
+                )
             }
-            context.contentResolver.update(
-                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                values,
-                "${MediaStore.Audio.Media._ID} = ?",
-                arrayOf(song.id.toString())
-            )
 
             suspendCoroutine { continuation ->
                 MediaScannerConnection.scanFile(
@@ -239,7 +222,6 @@ class MusicRepository(
             }
 
             musicDao.updateSongTags(song.id, newTitle, newArtist, newAlbum, newGenre)
-            // Invalidate genre cache since tags may affect genre mappings
             scanner.invalidateGenreCache()
 
             Result.Success(Unit)
@@ -250,21 +232,24 @@ class MusicRepository(
         }
     }
 
-    // ── FIX 4 (soporte): exponer getFilePathFromId como internal ──
-    // MusicViewModel lo usa para resolver la ruta real del .lrc
     internal fun getFilePathFromId(songId: Long): String? {
+        val songEntity = runCatching {
+            kotlinx.coroutines.runBlocking { musicDao.getSongById(songId) }
+        }.getOrNull() ?: return null
+
+        if (songEntity.path.startsWith("/")) return songEntity.path
+
+        val uri = Uri.parse(songEntity.path)
         val projection = arrayOf(MediaStore.Audio.Media.DATA)
-        val cursor = context.contentResolver.query(
-            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-            projection,
-            "${MediaStore.Audio.Media._ID} = ?",
-            arrayOf(songId.toString()),
+        return try {
+            context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val col = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
+                    if (col != -1) cursor.getString(col) else null
+                } else null
+            }
+        } catch (e: Exception) {
             null
-        )
-        return cursor?.use {
-            if (it.moveToFirst())
-                it.getString(it.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA))
-            else null
         }
     }
 
@@ -278,7 +263,10 @@ class MusicRepository(
         folder = folder,
         path = path,
         albumArtUri = albumArtUri,
-        replayGain = replayGain
+        duration = duration,
+        replayGain = replayGain,
+        volumeName = volumeName,
+        mediaStoreId = mediaStoreId
     )
 
     private fun Song.toEntity() = SongEntity(
@@ -291,12 +279,14 @@ class MusicRepository(
         folder = folder,
         path = path,
         albumArtUri = albumArtUri,
-        replayGain = replayGain
+        duration = duration,
+        replayGain = replayGain,
+        volumeName = volumeName,
+        mediaStoreId = mediaStoreId
     )
 
     // ── EQ Presets ──────────────────────────────────────────────────────────────
 
-    /** Flow reactivo con todos los presets guardados por el usuario, ordenados por nombre. */
     val eqPresets: Flow<List<EqPresetEntity>> = musicDao.getEqPresets()
 
     suspend fun saveEqPreset(name: String, levels: List<Float>) = withContext(Dispatchers.IO) {
@@ -309,26 +299,16 @@ class MusicRepository(
 
     // ── Letras online (LRCLib) ───────────────────────────────────────────────────
 
-    /**
-     * Estrategia de búsqueda de letras con fallback:
-     *  1. Archivo .lrc local junto al mp3 (sin conexión necesaria, máxima prioridad)
-     *  2. LRCLib API (online, gratuita, sin API key)
-     *  3. null → la UI mostrará "No lyrics found"
-     *
-     * @return Contenido LRC como String, o null si no se encontró nada.
-     */
     suspend fun fetchLyrics(song: Song): String? = withContext(Dispatchers.IO) {
-        // 1 — Intentar archivo .lrc local
         val realPath = getFilePathFromId(song.id)
         if (realPath != null) {
-            val lrcFile = java.io.File(realPath.replaceAfterLast(".", "lrc", "$realPath.lrc"))
+            val lrcFile = File(realPath.replaceAfterLast(".", "lrc", "$realPath.lrc"))
             if (lrcFile.exists()) {
                 Timber.d("Lyrics: found local .lrc for '${song.title}'")
                 return@withContext lrcFile.readText()
             }
         }
 
-        // 2 — Fallback a LRCLib online
         Timber.d("Lyrics: fetching online for '${song.title}' by '${song.artist}'")
         LrcLibService.fetchLyrics(title = song.title, artist = song.artist)
     }

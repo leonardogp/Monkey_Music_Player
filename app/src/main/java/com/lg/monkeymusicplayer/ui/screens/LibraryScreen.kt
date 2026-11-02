@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import com.lg.monkeymusicplayer.ui.components.core.PlaybackWaveform
 import com.lg.monkeymusicplayer.ui.components.dialogs.EditTagsDialog
 import com.lg.monkeymusicplayer.ui.components.dialogs.PlaylistPickerDialog
+import com.lg.monkeymusicplayer.ui.components.dialogs.SongInfoSheet
 import com.lg.monkeymusicplayer.ui.components.dialogs.SongMenuSheet
 import com.lg.monkeymusicplayer.ui.components.home.HomeContent
 import com.lg.monkeymusicplayer.ui.components.library.AlbumGrid
@@ -95,6 +96,7 @@ fun LibraryScreen(
     var showSongMenu by remember { mutableStateOf(false) }
     var songToEdit by remember { mutableStateOf<Song?>(null) }
     var songForPlaylist by remember { mutableStateOf<Song?>(null) }
+    var songForInfo by remember { mutableStateOf<Song?>(null) }
 
     // Escuchar eventos de edición solicitados desde el ViewModel
     LaunchedEffect(Unit) {
@@ -134,7 +136,18 @@ fun LibraryScreen(
             onToggleFavorite = {
                 viewModel.toggleFavorite(it)
                 showSongMenu = false
+            },
+            onShowFileInfo = {
+                songForInfo = it
+                showSongMenu = false
             }
+        )
+    }
+
+    if (songForInfo != null) {
+        SongInfoSheet(
+            song = songForInfo!!,
+            onDismiss = { songForInfo = null }
         )
     }
 
@@ -541,7 +554,8 @@ fun LibraryMainContent(
                     currentSong = uiState.playerState.currentSong,
                     isPlaying = uiState.playerState.isPlaying,
                     onSongClick = { onPlay(it, uiState.songs) },
-                    onMoreClick = onSongMoreClick
+                    onMoreClick = onSongMoreClick,
+                    onScan = onScanMusic
                 )
 
                 2 -> PlaylistGrid(
@@ -555,7 +569,7 @@ fun LibraryMainContent(
                 3 -> GenreList(uiState.genres, onGenreClick)
                 4 -> ArtistList(uiState.artists, onArtistClick)
                 5 -> AlbumGrid(uiState.albums, onAlbumClick)
-                6 -> FolderList(uiState.folders, onFolderClick)
+                6 -> FolderList(uiState.folders, onFolderClick, onScan = onScanMusic)
             }
         }
     }

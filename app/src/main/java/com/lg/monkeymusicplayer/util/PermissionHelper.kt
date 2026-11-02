@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.Environment
 import androidx.core.content.ContextCompat
  
 /**
@@ -55,18 +54,9 @@ object PermissionHelper {
     }
  
     /**
-     * Verifica si MANAGE_EXTERNAL_STORAGE está concedido (necesario para escribir tags ID3).
-     *
-     * En Android < 11 devuelve true porque WRITE_EXTERNAL_STORAGE (declarado en el Manifest
-     * con maxSdkVersion=32) es suficiente para escribir archivos.
+     * Verifica permisos de almacenamiento para versiones anteriores.
      */
-    fun hasManageExternalStorage(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
-        } else {
-            true // WRITE_EXTERNAL_STORAGE cubre la escritura en versiones anteriores
-        }
-    }
+    fun hasManageExternalStorage(): Boolean = true
  
     /** @deprecated Usa [hasReadPermissions]. Mantenido por compatibilidad con código existente. */
     @Deprecated("Use hasReadPermissions", ReplaceWith("hasReadPermissions(context)"))

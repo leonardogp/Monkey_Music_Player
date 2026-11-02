@@ -90,12 +90,6 @@ class MusicViewModel @Inject constructor(
     val eqPresets: StateFlow<List<EqPresetEntity>> = repository.eqPresets
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    private val _hasManageStoragePermission = MutableStateFlow(false)
-    val hasManageStoragePermission: StateFlow<Boolean> = _hasManageStoragePermission.asStateFlow()
-
-    private val _requestManageStorageEvent = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val requestManageStorageEvent: SharedFlow<Unit> = _requestManageStorageEvent.asSharedFlow()
-
     private val _requestEditSongEvent = MutableSharedFlow<Song>(extraBufferCapacity = 1)
     val requestEditSongEvent: SharedFlow<Song> = _requestEditSongEvent.asSharedFlow()
 
@@ -117,18 +111,6 @@ class MusicViewModel @Inject constructor(
 
     fun requestEditSong(song: Song) {
         viewModelScope.launch { _requestEditSongEvent.emit(song) }
-    }
-
-    fun onManageStoragePermissionResult(granted: Boolean) {
-        val wasGranted = _hasManageStoragePermission.value
-        _hasManageStoragePermission.value = granted
-        if (!wasGranted && granted) {
-            refreshLibrary()
-        }
-    }
-
-    fun requestManageStoragePermission() {
-        viewModelScope.launch { _requestManageStorageEvent.emit(Unit) }
     }
 
     private val _tagUpdateResult = MutableSharedFlow<Result<Unit>>(extraBufferCapacity = 1)

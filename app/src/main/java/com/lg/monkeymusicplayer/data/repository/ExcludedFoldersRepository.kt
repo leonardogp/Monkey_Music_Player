@@ -57,11 +57,14 @@ class ExcludedFoldersRepository(context: Context) {
 
     /**
      * Verifica si un path de archivo debe ser excluido del escaneo.
-     * Compara si el path comienza con alguna de las rutas excluidas.
+     * Compara si la ruta coincide exactamente con una carpeta excluida
+     * o es un subdirectorio dentro de ella (respetando límites de directorio).
      */
     fun isExcluded(filePath: String): Boolean {
+        val normalizedFile = filePath.trimEnd('/')
         return _excludedFolders.value.any { excluded ->
-            filePath.startsWith(excluded)
+            val normalizedExcluded = excluded.trimEnd('/')
+            normalizedFile == normalizedExcluded || normalizedFile.startsWith("$normalizedExcluded/")
         }
     }
 
@@ -90,24 +93,32 @@ class ExcludedFoldersRepository(context: Context) {
         private const val PREFS_NAME = "excluded_folders"
         private const val KEY_FOLDERS = "folders"
 
-        // Rutas conocidas de WhatsApp en Android
-        // External storage puede estar en /sdcard, /storage/emulated/0, etc.
-        // Usamos solo el segmento de ruta relativo al storage root para mayor compatibilidad.
-        val WHATSAPP_PATHS = listOf(
+        // Rutas conocidas de WhatsApp y aplicaciones de mensajería en Android
+        val DEFAULT_EXCLUDED_RELATIVE_PATHS = listOf(
             "WhatsApp/Media/WhatsApp Audio",
+            "WhatsApp/Media/WhatsApp Voice Notes",
             "WhatsApp Business/Media/WhatsApp Business Audio",
+            "WhatsApp Business/Media/WhatsApp Business Voice Notes",
             "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Audio",
-            "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Business Audio"
+            "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Voice Notes",
+            "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Business Audio",
+            "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Business Voice Notes",
+            "Telegram/Telegram Audio",
+            "Telegram/Telegram Documents",
+            "Android/media/org.telegram.messenger/Telegram/Telegram Audio"
         )
+
+        @Deprecated("Use DEFAULT_EXCLUDED_RELATIVE_PATHS", ReplaceWith("DEFAULT_EXCLUDED_RELATIVE_PATHS"))
+        val WHATSAPP_PATHS = DEFAULT_EXCLUDED_RELATIVE_PATHS
 
         /**
          * Construye las rutas absolutas de exclusión por defecto combinando
-         * las rutas de almacenamiento externo conocidas con los segmentos de WhatsApp.
+         * las rutas de almacenamiento externo conocidas con los segmentos de mensajería.
          */
         @Suppress("DEPRECATION")
         fun buildDefaultExclusions(): List<String> {
             val root = Environment.getExternalStorageDirectory().absolutePath
-            return WHATSAPP_PATHS.map { "$root/$it" }
+            return DEFAULT_EXCLUDED_RELATIVE_PATHS.map { "$root/$it" }
         }
     }
 }

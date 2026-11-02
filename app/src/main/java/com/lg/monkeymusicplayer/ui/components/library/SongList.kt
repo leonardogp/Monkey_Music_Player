@@ -2,7 +2,9 @@ package com.lg.monkeymusicplayer.ui.components.library
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -40,17 +42,25 @@ fun SongList(
     currentSong: Song?,
     isPlaying: Boolean,
     onSongClick: (Song) -> Unit,
-    onMoreClick: (Song) -> Unit
+    onMoreClick: (Song) -> Unit,
+    onScan: (() -> Unit)? = null
 ) {
-    LazyColumn(modifier = Modifier.fillMaxSize()) {
-        items(songs, key = { it.id }) { song ->
-            SongItem(
-                song = song,
-                isSelected = song.id == currentSong?.id,
-                isPlaying = isPlaying && song.id == currentSong?.id,
-                onClick = { onSongClick(song) },
-                onMoreClick = { onMoreClick(song) }
-            )
+    if (songs.isEmpty()) {
+        EmptyLibraryState(onScan = onScan)
+    } else {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 16.dp)
+        ) {
+            items(songs, key = { it.id }) { song ->
+                SongItem(
+                    song = song,
+                    isSelected = song.id == currentSong?.id,
+                    isPlaying = isPlaying && song.id == currentSong?.id,
+                    onClick = { onSongClick(song) },
+                    onMoreClick = { onMoreClick(song) }
+                )
+            }
         }
     }
 }
@@ -73,7 +83,7 @@ fun SongItem(
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .background(bgColor)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(start = 8.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
         headlineContent = {
             Text(
                 song.title,
@@ -108,18 +118,21 @@ fun SongItem(
                             .background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(8.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        // Aquí se podría poner una pequeña animación de barras de sonido
                         Icon(Icons.Default.VolumeUp, null, tint = PrimaryOrange)
                     }
                 }
             }
         },
         trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy((-4).dp)
+            ) {
                 Text(
                     TimeFormatter.formatDuration(song.duration),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(end = 4.dp)
                 )
                 IconButton(onClick = onMoreClick) {
                     Icon(Icons.Default.MoreVert, contentDescription = null)

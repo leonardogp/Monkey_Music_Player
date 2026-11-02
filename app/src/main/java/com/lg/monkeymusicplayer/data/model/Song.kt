@@ -1,7 +1,7 @@
 package com.lg.monkeymusicplayer.data.model
 
 data class Song(
-    val id: Long,
+    val id: Long = 0L,
     val albumId: Long,
     val title: String,
     val artist: String,
@@ -15,7 +15,9 @@ data class Song(
     val isFavorite: Boolean = false,
     val lyricsPath: String? = null,
     /** ReplayGain track gain en dB. Null si el archivo no tiene el tag. */
-    val replayGain: Float? = null
+    val replayGain: Float? = null,
+    val volumeName: String? = null,
+    val mediaStoreId: Long? = null
 )
 
 data class LyricLine(

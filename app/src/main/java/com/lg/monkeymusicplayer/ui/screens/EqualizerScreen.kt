@@ -18,7 +18,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -46,6 +45,9 @@ private val BUILT_IN_PRESETS = listOf(
     BuiltInPreset("TREBLE", listOf( 0.0f,  0.0f,  0.2f,  0.6f,  0.8f)),
 )
 
+// Fallback frequencies if hardware equalizerData hasn't arrived yet (standard 5-band in Hz)
+private val FALLBACK_FREQS = intArrayOf(60, 230, 910, 3600, 14000)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EqualizerScreen(
@@ -62,7 +64,10 @@ fun EqualizerScreen(
 
     val numBands = equalizerData?.getShort("num_bands")?.toInt() ?: 5
     val maxLevel = equalizerData?.getShort("max_level")?.toFloat()?.takeIf { it > 0f } ?: 1500f
-    val centerFreqs = equalizerData?.getIntArray("center_freqs") ?: IntArray(numBands) { 0 }
+    val rawFreqs = equalizerData?.getIntArray("center_freqs") ?: IntArray(0)
+    val centerFreqs = IntArray(numBands) { i ->
+        if (i < rawFreqs.size && rawFreqs[i] > 0) rawFreqs[i] else FALLBACK_FREQS.getOrElse(i) { 1000 * (i + 1) }
+    }
 
     var customLevels by remember { mutableStateOf(List(numBands) { 0f }) }
     var hardwareSynced by remember { mutableStateOf(false) }
@@ -123,20 +128,23 @@ fun EqualizerScreen(
             )
         }
         Box(modifier = Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(Color.Black.copy(0.3f), Color.Black.copy(0.7f), Color.Black.copy(0.9f)))
+            Brush.verticalGradient(listOf(Color.Black.copy(0.4f), Color.Black.copy(0.8f), Color.Black.copy(0.95f)))
         ))
 
         Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp)
-                .verticalScroll(rememberScrollState())
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.GraphicEq, null, tint = accentColor, modifier = Modifier.size(32.dp))
-                        Spacer(Modifier.width(12.dp))
+                        Icon(Icons.Default.GraphicEq, null, tint = accentColor, modifier = Modifier.size(28.dp))
+                        Spacer(Modifier.width(10.dp))
                         Text(stringResource(R.string.equalizer), color = Color.White,
-                            fontWeight = FontWeight.Black, style = MaterialTheme.typography.headlineSmall)
+                            fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
                     }
                 },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) } },
@@ -148,72 +156,97 @@ fun EqualizerScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
             )
 
-            Spacer(Modifier.height(8.dp))
-
-            currentSong?.let { song ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.Black.copy(0.4f))
+            // High Fidelity Mode & Master Switch Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.Black.copy(0.45f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AsyncImage(
-                            model = ImageRequest.Builder(LocalContext.current).data(song.albumArtUri).build(),
-                            contentDescription = null,
-                            modifier = Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)),
-                            contentScale = ContentScale.Crop
+                    Column {
+                        Text(stringResource(R.string.eq_high_fidelity_mode), color = Color.White,
+                            fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                        Text(if (enabled) "Active" else "Bypassed", color = if (enabled) accentColor else Color.Gray,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(
+                        checked = enabled,
+                        onCheckedChange = { enabled = it },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = accentColor,
+                            uncheckedThumbColor = Color.Gray,
+                            uncheckedTrackColor = Color.DarkGray
                         )
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text(song.title, color = Color.White, fontWeight = FontWeight.Bold,
-                                maxLines = 1, style = MaterialTheme.typography.titleMedium)
-                            Text(song.artist, color = Color.White.copy(0.7f),
-                                style = MaterialTheme.typography.bodyMedium)
-                        }
+                    )
+                }
+            }
+
+            // Compact Dynamic Curve Graph Card
+            Card(
+                modifier = Modifier.fillMaxWidth().height(130.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.Black.copy(0.4f))
+            ) {
+                Box(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawEQCurve(customLevels, size, accentColor)
                     }
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
-
-            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.Black.copy(0.4f))) {
-                Column(Modifier.padding(20.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(stringResource(R.string.eq_high_fidelity_mode), color = Color.White,
-                            fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                        Switch(checked = enabled, onCheckedChange = { enabled = it },
-                            colors = SwitchDefaults.colors(checkedThumbColor = accentColor,
-                                checkedTrackColor = accentColor.copy(0.5f)))
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Text(stringResource(R.string.eq_built_in), color = Color.White.copy(0.6f),
-                        style = MaterialTheme.typography.labelMedium)
-                    Spacer(Modifier.height(8.dp))
+            // Built-in Presets Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.Black.copy(0.45f))
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.eq_built_in),
+                        color = Color.White.copy(0.7f),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(10.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         itemsIndexed(BUILT_IN_PRESETS) { index, preset ->
+                            val isSelected = index == selectedBuiltIn
                             FilterChip(
-                                selected = index == selectedBuiltIn,
+                                selected = isSelected,
                                 onClick = { selectedBuiltIn = index; applyLevels(preset.levels5) },
-                                label = { Text(preset.label, color = Color.White, fontWeight = FontWeight.Bold) },
+                                label = { Text(preset.label, fontWeight = FontWeight.Bold) },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = Color.Gray.copy(0.3f),
-                                    selectedContainerColor = accentColor.copy(0.35f))
+                                    containerColor = Color.White.copy(0.08f),
+                                    selectedContainerColor = accentColor,
+                                    labelColor = Color.White,
+                                    selectedLabelColor = Color.Black
+                                )
                             )
                         }
                     }
                 }
             }
 
+            // User Presets Card (if any)
             if (userPresets.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.Black.copy(0.4f))) {
-                    Column(Modifier.padding(20.dp)) {
-                        Text(stringResource(R.string.eq_my_presets), color = Color.White.copy(0.6f),
-                            style = MaterialTheme.typography.labelMedium)
-                        Spacer(Modifier.height(8.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.Black.copy(0.45f))
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(
+                            text = stringResource(R.string.eq_my_presets),
+                            color = Color.White.copy(0.7f),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(10.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             itemsIndexed(userPresets, key = { index, preset -> "${preset.id}_$index" }) { _, preset ->
                                 InputChip(
@@ -225,10 +258,10 @@ fun EqualizerScreen(
                                             modifier = Modifier.size(18.dp)) {
                                             Icon(Icons.Default.Delete,
                                                 contentDescription = stringResource(R.string.eq_delete_preset),
-                                                tint = Color.White.copy(0.6f), modifier = Modifier.size(14.dp))
+                                                tint = Color.White.copy(0.7f), modifier = Modifier.size(14.dp))
                                         }
                                     },
-                                    colors = InputChipDefaults.inputChipColors(containerColor = accentColor.copy(0.2f))
+                                    colors = InputChipDefaults.inputChipColors(containerColor = accentColor.copy(0.25f))
                                 )
                             }
                         }
@@ -236,33 +269,39 @@ fun EqualizerScreen(
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
-
-            Card(modifier = Modifier.fillMaxWidth().height(170.dp), shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.Black.copy(0.3f))) {
-                Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
-                    drawEQCurve(customLevels, size, accentColor)
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                customLevels.forEachIndexed { index, level ->
-                    EqBandSlider(
-                        level = level,
-                        frequency = centerFreqs.getOrNull(index) ?: 0,
-                        accentColor = accentColor,
-                        onLevelChange = { newLevel ->
-                            val updated = customLevels.toMutableList()
-                            updated[index] = newLevel
-                            customLevels = updated
-                            selectedBuiltIn = -1
-                            coroutineScope.launch {
-                                viewModel.setEqualizerBand(index.toShort(), (newLevel * maxLevel).toInt().toShort())
-                            }
-                        }
+            // Band Sliders Section
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.Black.copy(0.45f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Frequency Bands",
+                        color = Color.White.copy(0.7f),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
                     )
+                    Spacer(Modifier.height(4.dp))
+                    customLevels.forEachIndexed { index, level ->
+                        EqBandSlider(
+                            level = level,
+                            frequency = centerFreqs.getOrNull(index) ?: FALLBACK_FREQS.getOrElse(index) { 1000 },
+                            accentColor = accentColor,
+                            onLevelChange = { newLevel ->
+                                val updated = customLevels.toMutableList()
+                                updated[index] = newLevel
+                                customLevels = updated
+                                selectedBuiltIn = -1
+                                coroutineScope.launch {
+                                    viewModel.setEqualizerBand(index.toShort(), (newLevel * maxLevel).toInt().toShort())
+                                }
+                            }
+                        )
+                    }
                 }
             }
 
@@ -294,22 +333,34 @@ private fun SavePresetDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit)
 
 @Composable
 private fun EqBandSlider(level: Float, frequency: Int, accentColor: Color, onLevelChange: (Float) -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth().height(84.dp), shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.Black.copy(0.3f))) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxSize(),
-            verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.width(70.dp)) {
-                Text(if (frequency >= 1000) "${frequency / 1000}kHz" else "${frequency}Hz",
-                    color = Color.White, fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.labelMedium)
-                Text("${(level * 15).toInt()}dB", color = accentColor,
-                    style = MaterialTheme.typography.bodySmall)
-            }
-            Slider(value = level, onValueChange = onLevelChange, valueRange = -1f..1f,
-                modifier = Modifier.weight(1f),
-                colors = SliderDefaults.colors(thumbColor = Color.White,
-                    activeTrackColor = accentColor, inactiveTrackColor = Color.Gray.copy(0.3f)))
+    val freqLabel = if (frequency >= 1000) String.format(java.util.Locale.US, "%.1fkHz", frequency / 1000f) else "${frequency}Hz"
+    val dbGain = level * 15f // maxLevel mB corresponds roughly to 15 dB
+    val dbLabel = String.format(java.util.Locale.US, "%+.1fdB", dbGain)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(modifier = Modifier.width(64.dp)) {
+            Text(freqLabel, color = Color.White, fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.labelSmall)
+            Text(dbLabel, color = accentColor, fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.bodySmall)
         }
+        Slider(
+            value = level,
+            onValueChange = onLevelChange,
+            valueRange = -1f..1f,
+            modifier = Modifier.weight(1f),
+            colors = SliderDefaults.colors(
+                thumbColor = Color.White,
+                activeTrackColor = accentColor,
+                inactiveTrackColor = Color.Gray.copy(0.3f)
+            )
+        )
     }
 }
 
@@ -317,10 +368,15 @@ private fun DrawScope.drawEQCurve(levels: List<Float>, size: androidx.compose.ui
     if (levels.isEmpty()) return
     val w = size.width; val h = size.height; val cy = h / 2f
     val stepX = w / (levels.size + 1)
-    drawLine(Color.White.copy(0.15f), Offset(0f, cy), Offset(w, cy), strokeWidth = 1.dp.toPx())
+
+    // Draw horizontal reference lines (-15dB, 0dB, +15dB)
+    drawLine(Color.White.copy(0.1f), Offset(0f, cy), Offset(w, cy), strokeWidth = 1.dp.toPx())
+    drawLine(Color.White.copy(0.05f), Offset(0f, cy - h * 0.35f), Offset(w, cy - h * 0.35f), strokeWidth = 0.5.dp.toPx())
+    drawLine(Color.White.copy(0.05f), Offset(0f, cy + h * 0.35f), Offset(w, cy + h * 0.35f), strokeWidth = 0.5.dp.toPx())
+
     val points = buildList {
         add(Offset(0f, cy))
-        levels.forEachIndexed { i, lv -> add(Offset(stepX * (i + 1), cy - lv * (h / 2.5f))) }
+        levels.forEachIndexed { i, lv -> add(Offset(stepX * (i + 1), cy - lv * (h * 0.35f))) }
         add(Offset(w, cy))
     }
     val linePath = Path().apply {
@@ -335,8 +391,8 @@ private fun DrawScope.drawEQCurve(levels: List<Float>, size: androidx.compose.ui
         addPath(linePath)
         lineTo(points.last().x, cy); lineTo(0f, cy); close()
     }
-    drawPath(fillPath, Brush.verticalGradient(listOf(accentColor.copy(0.2f), Color.Transparent), 0f, h))
-    drawPath(linePath, accentColor, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+    drawPath(fillPath, Brush.verticalGradient(listOf(accentColor.copy(0.25f), Color.Transparent), 0f, h))
+    drawPath(linePath, accentColor, style = Stroke(2.5f.dp.toPx(), cap = StrokeCap.Round))
     points.drop(1).dropLast(1).forEach { pt ->
         drawCircle(Color.White, 4.dp.toPx(), pt)
         drawCircle(accentColor, 2.5f.dp.toPx(), pt)

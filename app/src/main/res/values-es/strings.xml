@@ -74,6 +74,14 @@
     <string name="no_genre">Sin género</string>
     <string name="root">Raíz</string>
     <string name="system_default">Predeterminado del sistema</string>
+    <string name="search_placeholder">Busca en tu jungla…</string>
+    <string name="settings">Ajustes</string>
+    <string name="smart_playlists_title">Listas inteligentes</string>
+    <string name="recently_added">Añadidas recientemente</string>
+    <string name="no_songs_found">No se encontraron canciones</string>
+    <string name="scan_music_desc">Escanea tu dispositivo para encontrar e integrar tus archivos de música.</string>
+    <string name="settings_section_audio">Audio y Biblioteca</string>
+    <string name="settings_section_playback">Reproducción y General</string>
 
     <!-- Greetings -->
     <string name="greeting_morning">Buenos días</string>
@@ -178,6 +186,49 @@
     <string name="stats_top_artists">Top Artistas</string>
     <string name="stats_artist_songs">%d canciones</string>
     <string name="song_singular" translatable="false">1 canción</string>
+    <plurals name="songs_count_plural" translatable="false">
+        <item quantity="one">1 canción</item>
+        <item quantity="other">%d canciones</item>
+        <item quantity="many">%d canciones</item>
+    </plurals>
+
+    <!-- Category Empty States -->
+    <string name="empty_albums_title">Sin álbumes</string>
+    <string name="empty_albums_desc">No se encontraron álbumes en los metadatos de tu biblioteca.</string>
+    <string name="empty_artists_title">Sin artistas</string>
+    <string name="empty_artists_desc">No se encontraron artistas en los metadatos de tus canciones.</string>
+    <string name="empty_genres_title">Sin géneros</string>
+    <string name="empty_genres_desc">No se encontraron etiquetas de género en tus archivos de audio.</string>
+    <string name="empty_folders_title">Sin carpetas de música</string>
+    <string name="empty_folders_desc">No se encontraron carpetas con archivos de audio compatibles.</string>
+    <string name="empty_custom_playlists_title">Tus listas creadas</string>
+    <string name="empty_custom_playlists_desc">Toca en “Nueva lista” para organizar tus canciones favoritas.</string>
+
+    <!-- File Info Sheet -->
+    <string name="file_info">Información del archivo</string>
+    <string name="file_info_title">Información del archivo</string>
+    <string name="file_info_section_file">Información del archivo</string>
+    <string name="file_info_section_specs">Especificaciones técnicas</string>
+    <string name="file_info_section_tags">Etiquetas y metadatos</string>
+    <string name="file_info_label_filename">Nombre de archivo</string>
+    <string name="file_info_label_filepath">Ruta completa</string>
+    <string name="file_info_label_filesize">Tamaño</string>
+    <string name="file_info_label_format">Formato / MIME</string>
+    <string name="file_info_label_duration">Duración</string>
+    <string name="file_info_label_bitrate">Bitrate</string>
+    <string name="file_info_label_samplerate">Frecuencia de muestreo</string>
+    <string name="file_info_label_channels">Canales</string>
+    <string name="file_info_label_bitdepth">Profundidad de bits</string>
+    <string name="file_info_label_replaygain">ReplayGain</string>
+    <string name="file_info_label_title">Título</string>
+    <string name="file_info_label_artist">Artista</string>
+    <string name="file_info_label_album">Álbum</string>
+    <string name="file_info_label_genre">Género</string>
+    <string name="file_info_label_year">Año</string>
+    <string name="file_info_label_composer">Compositor</string>
+    <string name="file_info_not_available">No disponible</string>
+    <string name="file_info_copy_path">Copiar ruta</string>
+    <string name="file_info_path_copied">Ruta copiada al portapapeles</string>
     <string name="stats_empty_title">Sin estadísticas aún</string>
     <string name="stats_empty_body">Escucha algo de música y tu historial aparecerá aquí</string>
     <string name="stats_menu_item">Mis Estadísticas</string>

@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.lg.monkeymusicplayer.R
@@ -60,11 +61,7 @@ fun PlaylistPickerDialog(
                     )
                 }
                 items(playlists) { playlist ->
-                    val subtitle = if (playlist.songCount == 1) {
-                        stringResource(R.string.song_singular)
-                    } else {
-                        stringResource(R.string.stats_artist_songs, playlist.songCount)
-                    }
+                    val subtitle = pluralStringResource(R.plurals.songs_count_plural, playlist.songCount, playlist.songCount)
                     ListItem(
                         modifier = Modifier.clickable { onPlaylistSelected(PlaylistEntity(id = playlist.id, name = playlist.name)) },
                         headlineContent = { Text(playlist.name) },

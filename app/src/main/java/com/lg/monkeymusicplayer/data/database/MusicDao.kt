@@ -14,15 +14,22 @@ interface MusicDao {
     @Query("SELECT id FROM songs")
     suspend fun getAllIds(): List<Long>
 
-    // INSERT OR IGNORE: si la cancion ya existe en Room, no sobreescribir.
-    // Protege el campo `genre` editado manualmente de ser pisado por el scanner.
+    @Query("SELECT * FROM songs WHERE id = :id LIMIT 1")
+    suspend fun getSongById(id: Long): SongEntity?
+
+    @Query("SELECT * FROM songs WHERE volumeName = :volumeName AND mediaStoreId = :mediaStoreId LIMIT 1")
+    suspend fun findByOrigin(volumeName: String, mediaStoreId: Long): SongEntity?
+
+    @Query("SELECT * FROM songs WHERE path = :path LIMIT 1")
+    suspend fun findByPath(path: String): SongEntity?
+
+    // INSERT OR IGNORE: Devuelve los IDs autogenerados generados por Room.
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertSongs(songs: List<SongEntity>)
+    suspend fun insertSongs(songs: List<SongEntity>): List<Long>
 
     // Actualiza metadatos de canciones existentes SIN tocar genre.
-    // Llamado por el scanner para canciones que ya estaban en Room.
-    @Query("UPDATE songs SET title = :title, artist = :artist, album = :album, albumId = :albumId, folder = :folder, path = :path, albumArtUri = :albumArtUri WHERE id = :id")
-    suspend fun updateSongMetadata(id: Long, title: String, artist: String, album: String, albumId: Long, folder: String, path: String, albumArtUri: String?)
+    @Query("UPDATE songs SET title = :title, artist = :artist, album = :album, albumId = :albumId, folder = :folder, path = :path, albumArtUri = :albumArtUri, duration = :duration, volumeName = :volumeName, mediaStoreId = :mediaStoreId WHERE id = :id")
+    suspend fun updateSongMetadata(id: Long, title: String, artist: String, album: String, albumId: Long, folder: String, path: String, albumArtUri: String?, duration: Long, volumeName: String?, mediaStoreId: Long?)
 
     @Query("UPDATE songs SET title = :title, artist = :artist, album = :album, genre = :genre WHERE id = :id")
     suspend fun updateSongTags(id: Long, title: String, artist: String, album: String, genre: String)
@@ -32,10 +39,6 @@ interface MusicDao {
 
     /**
      * OPT-3: Actualiza metadatos de múltiples canciones en una sola transacción.
-     * Drásticamente más rápido que N llamadas individuales a updateSongMetadata:
-     * cada llamada individual abre/cierra su propia transacción SQLite.
-     * Con @Transaction todo el batch se ejecuta en una sola transacción.
-     * NO toca el campo genre (preserva ediciones manuales del usuario).
      */
     @Transaction
     suspend fun updateSongMetadataBatch(songs: List<SongEntity>) {
@@ -48,7 +51,10 @@ interface MusicDao {
                 albumId     = song.albumId,
                 folder      = song.folder,
                 path        = song.path,
-                albumArtUri = song.albumArtUri
+                albumArtUri = song.albumArtUri,
+                duration    = song.duration,
+                volumeName  = song.volumeName,
+                mediaStoreId = song.mediaStoreId
             )
         }
     }
@@ -56,14 +62,6 @@ interface MusicDao {
     @Query("DELETE FROM songs WHERE id IN (:ids)")
     suspend fun deleteSongsByIds(ids: List<Long>)
 
-    // ── FIX: removeDeletedSongs ya no usa NOT IN (:currentIds) ──
-    // SQLite tiene un límite de ~999 variables bind. Con bibliotecas de >999 canciones,
-    // "NOT IN (:currentIds)" lanza SQLiteException: too many SQL variables.
-    // La estrategia correcta es: obtener IDs actuales en Room → diff en Kotlin → borrar solo los
-    // huérfanos con deleteSongsByIds(ids), que también usa IN pero con una lista pequeña
-    // (solo los borrados, que normalmente son 0 o pocos).
-    // Este método se mantiene como fallback para migraciones/tests, pero ya no se llama
-    // desde MusicRepository en el flujo normal de escaneo.
     @Query("DELETE FROM songs WHERE id NOT IN (:currentIds)")
     suspend fun removeDeletedSongsUnsafe(currentIds: List<Long>)
 

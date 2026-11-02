@@ -31,12 +31,6 @@ import com.lg.monkeymusicplayer.ui.theme.PrimaryOrange
 
 /**
  * PaywallScreen — muestra las features PRO y el botón de compra.
- *
- * Flujo:
- * 1. Se listan las features premium con sus iconos.
- * 2. El botón CTA muestra el precio formateado desde [BillingManager.proProductDetails].
- * 3. Al pulsar, se lanza [BillingManager.launchBillingFlow].
- * 4. [BillingState.PurchaseSuccess] cierra automáticamente la pantalla.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -95,7 +89,7 @@ fun PaywallScreen(
                     )
                 )
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 8.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Hero icon
@@ -128,16 +122,16 @@ fun PaywallScreen(
                 textAlign = TextAlign.Center
             )
 
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(24.dp))
 
-            // Lista de features
+            // Lista de features en Tarjeta
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 2.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(8.dp)) {
+                Column(modifier = Modifier.padding(vertical = 4.dp)) {
                     premiumFeatures.forEachIndexed { index, (feature, icon) ->
                         ProFeatureRow(
                             icon = icon,
@@ -154,83 +148,96 @@ fun PaywallScreen(
                 }
             }
 
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(24.dp))
 
-            // CTA Button
-            if (isProUnlocked) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = PrimaryOrange.copy(alpha = 0.12f),
-                    modifier = Modifier.fillMaxWidth()
+            // CTA Button Container en Tarjeta
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 2.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.CheckCircle, null, tint = PrimaryOrange)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            stringResource(R.string.pro_already_pro),
-                            color = PrimaryOrange,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            } else {
-                val isPurchasing = billingState is BillingState.Purchasing
-                val isError = billingState is BillingState.Error
-                val priceText = productDetails
-                    ?.oneTimePurchaseOfferDetails
-                    ?.formattedPrice
-                    ?: stringResource(R.string.pro_upgrade_cta)
-
-                Button(
-                    onClick = { activity?.let { viewModel.launchProUpgrade(it) } },
-                    enabled = !isPurchasing && billingState !is BillingState.Disconnected,
-                    modifier = Modifier.fillMaxWidth().height(56.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange)
-                ) {
-                    if (isPurchasing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            color = Color.Black,
-                            strokeWidth = 2.dp
-                        )
+                    if (isProUnlocked) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = PrimaryOrange.copy(alpha = 0.12f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(16.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.CheckCircle, null, tint = PrimaryOrange)
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    stringResource(R.string.pro_already_pro),
+                                    color = PrimaryOrange,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
                     } else {
-                        Text(
-                            text = if (productDetails != null)
-                                "${stringResource(R.string.pro_upgrade_cta)} — $priceText"
-                            else stringResource(R.string.pro_upgrade_cta),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.Black
-                        )
+                        val isPurchasing = billingState is BillingState.Purchasing
+                        val isError = billingState is BillingState.Error
+                        val priceText = productDetails
+                            ?.oneTimePurchaseOfferDetails
+                            ?.formattedPrice
+                            ?: stringResource(R.string.pro_upgrade_cta)
+
+                        Button(
+                            onClick = { activity?.let { viewModel.launchProUpgrade(it) } },
+                            enabled = !isPurchasing && billingState !is BillingState.Disconnected,
+                            modifier = Modifier.fillMaxWidth().height(56.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange)
+                        ) {
+                            if (isPurchasing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(22.dp),
+                                    color = Color.Black,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Text(
+                                    text = if (productDetails != null)
+                                        "${stringResource(R.string.pro_upgrade_cta)} — $priceText"
+                                    else stringResource(R.string.pro_upgrade_cta),
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.Black
+                                )
+                            }
+                        }
+
+                        if (isError) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = (billingState as BillingState.Error).message,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+
+                        if (billingState is BillingState.Disconnected) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                stringResource(R.string.pro_billing_unavailable),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
-                }
-
-                if (isError) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = (billingState as BillingState.Error).message,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        textAlign = TextAlign.Center
-                    )
-                }
-
-                if (billingState is BillingState.Disconnected) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        stringResource(R.string.pro_billing_unavailable),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(32.dp))
         }
     }
 }

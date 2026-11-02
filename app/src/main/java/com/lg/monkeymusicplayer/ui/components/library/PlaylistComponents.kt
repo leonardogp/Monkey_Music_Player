@@ -6,12 +6,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +28,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,8 +40,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lg.monkeymusicplayer.R
@@ -69,7 +75,7 @@ fun PlaylistGrid(
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -101,17 +107,44 @@ fun PlaylistGrid(
             SmartPlaylistCard(smart, onClick = { onSmartPlaylistClick(smart) })
         }
 
-        items(playlists) { playlist ->
-            val subtitle = if (playlist.songCount == 1) {
-                stringResource(R.string.song_singular)
-            } else {
-                stringResource(R.string.stats_artist_songs, playlist.songCount)
+        if (playlists.isEmpty()) {
+            item(span = { GridItemSpan(2) }) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = stringResource(R.string.empty_custom_playlists_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.empty_custom_playlists_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
             }
-            PlaylistCard(
-                name = playlist.name,
-                subtitle = subtitle,
-                onPlaylistClick = { onPlaylistClick(PlaylistEntity(id = playlist.id, name = playlist.name)) }
-            )
+        } else {
+            items(playlists) { playlist ->
+                val subtitle = pluralStringResource(R.plurals.songs_count_plural, playlist.songCount, playlist.songCount)
+                PlaylistCard(
+                    name = playlist.name,
+                    subtitle = subtitle,
+                    onPlaylistClick = { onPlaylistClick(PlaylistEntity(id = playlist.id, name = playlist.name)) }
+                )
+            }
         }
     }
 }
@@ -205,7 +238,7 @@ private fun SmartPlaylistCard(smart: SmartPlaylist, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = stringResource(R.string.stats_artist_songs, smart.songs.size),
+                    text = pluralStringResource(R.plurals.songs_count_plural, smart.songs.size, smart.songs.size),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.85f),
                     maxLines = 1,
@@ -215,4 +248,3 @@ private fun SmartPlaylistCard(smart: SmartPlaylist, onClick: () -> Unit) {
         }
     }
 }
-

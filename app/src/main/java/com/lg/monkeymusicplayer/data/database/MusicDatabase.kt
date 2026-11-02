@@ -17,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         EqPresetEntity::class,
         SongStatEntity::class
     ],
-    version = 5,
+    version = 7,
     exportSchema = true
 )
 abstract class MusicDatabase : RoomDatabase() {
@@ -28,10 +28,6 @@ abstract class MusicDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: MusicDatabase? = null
 
-        // ── Migraciones explícitas ──
-        // Añadir una entrada aquí por cada cambio de esquema antes de incrementar `version`.
-        // Ejemplo de migración de v1 → v2:
-        //   MIGRATION_1_2 añadió la columna `genre` a songs y las tablas history/playlist_songs.
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE songs ADD COLUMN genre TEXT NOT NULL DEFAULT ''")
@@ -56,7 +52,6 @@ abstract class MusicDatabase : RoomDatabase() {
             }
         }
 
-        // v2 → v3: tabla de EQ presets guardables por usuario
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -71,7 +66,6 @@ abstract class MusicDatabase : RoomDatabase() {
             }
         }
 
-        // v3 → v4: tabla de estadísticas de reproducción por canción (Smart Engine)
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -89,10 +83,44 @@ abstract class MusicDatabase : RoomDatabase() {
             }
         }
 
-        // v4 → v5: columna replayGain para normalización de volumen (ReplayGain)
         val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE songs ADD COLUMN replayGain REAL")
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE songs ADD COLUMN duration INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        // v6 → v7: columnas volumeName y mediaStoreId + índice único compuesto
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE songs ADD COLUMN volumeName TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE songs ADD COLUMN mediaStoreId INTEGER DEFAULT NULL")
+
+                // Parsear URIs/rutas existentes para poblar volumeName y mediaStoreId
+                db.execSQL(
+                    """
+                    UPDATE songs 
+                    SET volumeName = CASE 
+                            WHEN path LIKE 'content://media/%/audio/media/%' THEN 
+                                SUBSTR(path, 17, INSTR(SUBSTR(path, 17), '/audio/media/') - 1)
+                            WHEN path LIKE '/storage/emulated/%' THEN 'external_primary'
+                            ELSE NULL 
+                        END,
+                        mediaStoreId = CASE 
+                            WHEN path LIKE 'content://media/%/audio/media/%' THEN 
+                                CAST(SUBSTR(path, INSTR(path, '/audio/media/') + 13) AS INTEGER)
+                            ELSE NULL 
+                        END
+                    """.trimIndent()
+                )
+
+                // Crear índice único compuesto sobre (volumeName, mediaStoreId)
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_songs_volumeName_mediaStoreId` ON `songs` (`volumeName`, `mediaStoreId`)")
             }
         }
 
@@ -103,7 +131,10 @@ abstract class MusicDatabase : RoomDatabase() {
                     MusicDatabase::class.java,
                     "music_database"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(
+                        MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4,
+                        MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7
+                    )
                     .apply {
                         if (com.lg.monkeymusicplayer.BuildConfig.DEBUG) {
                             fallbackToDestructiveMigration()

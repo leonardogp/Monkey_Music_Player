@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="app_name">Monkey Music Player</string>
     <string name="settings_title">Settings</string>
     <string name="back">Back</string>
@@ -181,6 +181,10 @@
     <string name="backup_import_summary">Restored: %1$d favorites · %2$d playlists · %3$d EQ presets · %4$d song stats</string>
     <string name="backup_info">Audio files are not included in the backup — only your app data (favorites, playlists, EQ presets and stats). Songs must exist on the device to appear in restored playlists.</string>
 
+    <!-- Settings Sections -->
+    <string name="settings_section_audio">Audio &amp; Library</string>
+    <string name="settings_section_playback">Playback &amp; General</string>
+
     <!-- Stats Screen -->
     <string name="stats_title">Your Stats</string>
     <string name="stats_listened">Listened</string>
@@ -189,7 +193,50 @@
     <string name="stats_top_songs">Top Songs</string>
     <string name="stats_top_artists">Top Artists</string>
     <string name="stats_artist_songs">%d songs</string>
-    <string name="song_singular" translatable="false">1 song</string>
+    <string name="song_singular">1 song</string>
+    <plurals name="songs_count_plural">
+        <item quantity="one">1 song</item>
+        <item quantity="other">%d songs</item>
+        <item quantity="many">%d songs</item>
+    </plurals>
+
+    <!-- Category Empty States -->
+    <string name="empty_albums_title">No albums</string>
+    <string name="empty_albums_desc">No albums were found in your library metadata.</string>
+    <string name="empty_artists_title">No artists</string>
+    <string name="empty_artists_desc">No artists were found in your song metadata.</string>
+    <string name="empty_genres_title">No genres</string>
+    <string name="empty_genres_desc">No genre tags were found in your audio files.</string>
+    <string name="empty_folders_title">No music folders</string>
+    <string name="empty_folders_desc">No folders with supported audio files were found.</string>
+    <string name="empty_custom_playlists_title">Your created playlists</string>
+    <string name="empty_custom_playlists_desc">Tap on \"New Playlist\" to organize your favorite songs.</string>
+
+    <!-- File Info Sheet -->
+    <string name="file_info">File info</string>
+    <string name="file_info_title">File Information</string>
+    <string name="file_info_section_file">File Information</string>
+    <string name="file_info_section_specs">Technical Specifications</string>
+    <string name="file_info_section_tags">Tags and Metadata</string>
+    <string name="file_info_label_filename">File name</string>
+    <string name="file_info_label_filepath">Full path</string>
+    <string name="file_info_label_filesize">File size</string>
+    <string name="file_info_label_format">Format / MIME</string>
+    <string name="file_info_label_duration">Duration</string>
+    <string name="file_info_label_bitrate">Bitrate</string>
+    <string name="file_info_label_samplerate">Sample rate</string>
+    <string name="file_info_label_channels">Channels</string>
+    <string name="file_info_label_bitdepth">Bit depth</string>
+    <string name="file_info_label_replaygain">ReplayGain</string>
+    <string name="file_info_label_title">Title</string>
+    <string name="file_info_label_artist">Artist</string>
+    <string name="file_info_label_album">Album</string>
+    <string name="file_info_label_genre">Genre</string>
+    <string name="file_info_label_year">Year</string>
+    <string name="file_info_label_composer">Composer</string>
+    <string name="file_info_not_available">Not available</string>
+    <string name="file_info_copy_path">Copy path</string>
+    <string name="file_info_path_copied">Path copied to clipboard</string>
     <string name="stats_empty_title">No stats yet</string>
     <string name="stats_empty_body">Play some music and your listening history will appear here</string>
     <string name="stats_menu_item">My Stats</string>
