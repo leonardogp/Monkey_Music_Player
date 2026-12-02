@@ -5,7 +5,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,12 +40,16 @@ fun GenreList(genres: Map<String, List<Song>>, onGenreClick: (String) -> Unit) {
     } else {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
             contentPadding = PaddingValues(bottom = 16.dp)
         ) {
             items(genres.keys.sorted()) { genre ->
                 val count = genres[genre]?.size ?: 0
                 ListItem(
-                    modifier = Modifier.clickable { onGenreClick(genre) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 840.dp)
+                        .clickable { onGenreClick(genre) },
                     headlineContent = { Text(genre) },
                     supportingContent = { Text(pluralStringResource(R.plurals.songs_count_plural, count, count)) },
                     leadingContent = {

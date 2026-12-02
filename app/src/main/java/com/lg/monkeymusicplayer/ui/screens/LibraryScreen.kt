@@ -97,6 +97,31 @@ fun LibraryScreen(
     var songToEdit by remember { mutableStateOf<Song?>(null) }
     var songForPlaylist by remember { mutableStateOf<Song?>(null) }
     var songForInfo by remember { mutableStateOf<Song?>(null) }
+    var folderSongsForPlaylist by remember { mutableStateOf<List<Song>?>(null) }
+
+    val handleAddFolderToQueue: (String) -> Unit = { folderKey ->
+        viewModel.addFolderToQueue(folderKey) { count ->
+            if (count == 0) {
+                Toast.makeText(context, context.getString(R.string.no_available_songs_in_folder), Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.folder_added_to_queue_msg, count),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    val handleAddFolderToPlaylist: (String) -> Unit = { folderKey ->
+        viewModel.prepareFolderForPlaylist(folderKey) { songs ->
+            if (songs.isEmpty()) {
+                Toast.makeText(context, context.getString(R.string.no_available_songs_in_folder), Toast.LENGTH_SHORT).show()
+            } else {
+                folderSongsForPlaylist = songs
+            }
+        }
+    }
 
     // Escuchar eventos de edición solicitados desde el ViewModel
     LaunchedEffect(Unit) {
@@ -176,6 +201,26 @@ fun LibraryScreen(
         )
     }
 
+    if (folderSongsForPlaylist != null) {
+        PlaylistPickerDialog(
+            playlists = uiState.playlists,
+            onDismiss = { folderSongsForPlaylist = null },
+            onPlaylistSelected = { playlist ->
+                val songs = folderSongsForPlaylist!!
+                if (songs.isNotEmpty()) {
+                    viewModel.addSongsToPlaylist(playlist.id.toString(), songs)
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.folder_added_to_playlist_msg, songs.size, playlist.name),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                folderSongsForPlaylist = null
+            },
+            onCreatePlaylist = { name -> viewModel.createPlaylist(name) }
+        )
+    }
+
     NavHost(navController = navController, startDestination = "library") {
         composable("library") {
             LibraryMainContent(
@@ -229,7 +274,9 @@ fun LibraryScreen(
                 onSongMoreClick = { song ->
                     songForMenu = song
                     showSongMenu = true
-                }
+                },
+                onAddFolderToQueue = handleAddFolderToQueue,
+                onAddFolderToPlaylist = handleAddFolderToPlaylist
             )
         }
         composable("detail/{type}/{key}") { backStackEntry ->
@@ -252,7 +299,9 @@ fun LibraryScreen(
                 onMoreClick = { song ->
                     songForMenu = song
                     showSongMenu = true
-                }
+                },
+                onAddFolderToQueue = if (type == "folder") { { handleAddFolderToQueue(key) } } else null,
+                onAddFolderToPlaylist = if (type == "folder") { { handleAddFolderToPlaylist(key) } } else null
             )
         }
         composable("playlist_detail/{id}/{name}") { backStackEntry ->
@@ -408,7 +457,9 @@ fun LibraryMainContent(
     onFolderClick: (String) -> Unit,
     onPlaylistClick: (PlaylistEntity) -> Unit,
     onSmartPlaylistClick: (SmartPlaylist) -> Unit,
-    onSongMoreClick: (Song) -> Unit
+    onSongMoreClick: (Song) -> Unit,
+    onAddFolderToQueue: ((String) -> Unit)? = null,
+    onAddFolderToPlaylist: ((String) -> Unit)? = null
 ) {
     val favoriteSongs = remember(uiState.songs) {
         uiState.songs.filter { it.isFavorite }
@@ -446,73 +497,81 @@ fun LibraryMainContent(
                 shadowElevation = 12.dp,
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
             ) {
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp, bottom = 8.dp)
+                        .wrapContentWidth(Alignment.CenterHorizontally),
+                    contentAlignment = Alignment.Center
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 20.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 840.dp)
+                            .padding(top = 8.dp, bottom = 8.dp)
                     ) {
-                        Text(
-                            text = "Monkey Music",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
+                        Column(
+                            modifier = Modifier.padding(horizontal = 20.dp)
+                        ) {
+                            Text(
+                                text = "Monkey Music",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+
+                            Text(
+                                text = "Reactive audio jungle",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            Spacer(Modifier.height(16.dp))
+                        }
+
+                        LibraryTopBar(
+                            searchQuery = uiState.searchQuery,
+                            onSearchQueryChanged = onSearchQueryChanged,
+                            onMenuClick = onMenuClick
                         )
 
-                        Text(
-                            text = "Reactive audio jungle",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        LazyRow(
+                            state = tabsListState,
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            itemsIndexed(tabs) { index, title ->
+                                val selected = pagerState.currentPage == index
 
-                        Spacer(Modifier.height(16.dp))
-                    }
-
-                    LibraryTopBar(
-                        searchQuery = uiState.searchQuery,
-                        onSearchQueryChanged = onSearchQueryChanged,
-                        onMenuClick = onMenuClick
-                    )
-
-                    LazyRow(
-                        state = tabsListState,
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        itemsIndexed(tabs) { index, title ->
-                            val selected = pagerState.currentPage == index
-
-                            Surface(
-                                onClick = {
-                                    scope.launch {
-                                        pagerState.animateScrollToPage(index)
-                                    }
-                                },
-                                shape = RoundedCornerShape(22.dp),
-                                color = if (selected)
-                                    PrimaryOrange
-                                else
-                                    MaterialTheme.colorScheme.surfaceVariant,
-                                tonalElevation = if (selected) 8.dp else 2.dp,
-                                shadowElevation = if (selected) 12.dp else 0.dp
-                            ) {
-                                Text(
-                                    text = title,
-                                    modifier = Modifier.padding(
-                                        horizontal = 18.dp,
-                                        vertical = 10.dp
-                                    ),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (selected)
-                                        FontWeight.Bold
-                                    else
-                                        FontWeight.Medium,
+                                Surface(
+                                    onClick = {
+                                        scope.launch {
+                                            pagerState.animateScrollToPage(index)
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(22.dp),
                                     color = if (selected)
-                                        Color.White
+                                        PrimaryOrange
                                     else
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                        MaterialTheme.colorScheme.surfaceVariant,
+                                    tonalElevation = if (selected) 8.dp else 2.dp,
+                                    shadowElevation = if (selected) 12.dp else 0.dp
+                                ) {
+                                    Text(
+                                        text = title,
+                                        modifier = Modifier.padding(
+                                            horizontal = 18.dp,
+                                            vertical = 10.dp
+                                        ),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (selected)
+                                            FontWeight.Bold
+                                        else
+                                            FontWeight.Medium,
+                                        color = if (selected)
+                                            Color.White
+                                        else
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
@@ -521,12 +580,25 @@ fun LibraryMainContent(
         },
 
         bottomBar = {
-            MonkeyPlayerBottomBar(
-                playerState = uiState.playerState,
-                onPlayPause = onPlayPause,
-                onSkipNext = onSkipNext,
-                onClick = onPlayerClick
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .wrapContentWidth(Alignment.CenterHorizontally),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 840.dp)
+                ) {
+                    MonkeyPlayerBottomBar(
+                        playerState = uiState.playerState,
+                        onPlayPause = onPlayPause,
+                        onSkipNext = onSkipNext,
+                        onClick = onPlayerClick
+                    )
+                }
+            }
         }
     ) { padding ->
 
@@ -569,7 +641,13 @@ fun LibraryMainContent(
                 3 -> GenreList(uiState.genres, onGenreClick)
                 4 -> ArtistList(uiState.artists, onArtistClick)
                 5 -> AlbumGrid(uiState.albums, onAlbumClick)
-                6 -> FolderList(uiState.folders, onFolderClick, onScan = onScanMusic)
+                6 -> FolderList(
+                    folders = uiState.folders,
+                    onFolderClick = onFolderClick,
+                    onScan = onScanMusic,
+                    onAddFolderToQueue = onAddFolderToQueue,
+                    onAddFolderToPlaylist = onAddFolderToPlaylist
+                )
             }
         }
     }

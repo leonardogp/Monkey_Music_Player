@@ -9,6 +9,7 @@ import android.os.Looper
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -33,6 +34,7 @@ import com.lg.monkeymusicplayer.ui.widget.MusicWidget
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.firstOrNull
+import timber.log.Timber
 import javax.inject.Inject
 
 @UnstableApi
@@ -138,6 +140,28 @@ class MusicService : MediaLibraryService() {
                     setupEqualizer()
                 }
                 updateWidget()
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                val currentItem = player.currentMediaItem
+                val failedSong = currentItem?.localConfiguration?.tag as? Song
+                Timber.w(error, "MusicService: Playback error for song ${failedSong?.title} (id=${failedSong?.id})")
+
+                if (failedSong != null) {
+                    serviceScope.launch(Dispatchers.IO) {
+                        musicDao.updateSongAvailability(failedSong.id, false)
+                    }
+                }
+
+                if (player.hasNextMediaItem()) {
+                    player.seekToNextMediaItem()
+                    player.prepare()
+                    if (player.playWhenReady) {
+                        player.play()
+                    }
+                } else {
+                    player.stop()
+                }
             }
         })
 

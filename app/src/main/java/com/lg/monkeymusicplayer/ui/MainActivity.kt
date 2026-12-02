@@ -10,17 +10,12 @@ import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSiz
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.SideEffect
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.lg.monkeymusicplayer.core.billing.BillingManager
 import com.lg.monkeymusicplayer.core.cast.CastManager
-import com.lg.monkeymusicplayer.core.player.MusicPlayerManager
 import com.lg.monkeymusicplayer.core.utils.SongCoverFetcher
-import com.lg.monkeymusicplayer.data.database.MusicDatabase
-import com.lg.monkeymusicplayer.data.repository.MusicRepository
 import com.lg.monkeymusicplayer.ui.components.PermissionHandler
 import com.lg.monkeymusicplayer.util.PermissionHelper
 import com.lg.monkeymusicplayer.ui.components.ScaffoldWithInsets

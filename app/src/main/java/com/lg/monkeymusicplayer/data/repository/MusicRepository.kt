@@ -57,9 +57,10 @@ class MusicRepository(
         val allScannedIds = mutableSetOf<Long>()
         try {
             val existingIds = musicDao.getAllIds().toSet()
+            val currentExcludedPaths = excludedFolders.excludedFolders.value
 
-            scanner.scan(
-                excludedPaths = excludedFolders.excludedFolders.value,
+            val scanResult = scanner.scan(
+                excludedPaths = currentExcludedPaths,
                 existingIds   = existingIds,
                 onProgress    = onProgress,
                 onSongsFound  = { songsBatch ->
@@ -74,11 +75,11 @@ class MusicRepository(
                         val match = existing ?: musicDao.findByPath(song.path)
 
                         if (match != null) {
-                            val entity = song.copy(id = match.id).toEntity()
+                            val entity = song.copy(id = match.id).toEntity().copy(isAvailable = true)
                             oldSongs.add(entity)
                             allScannedIds.add(match.id)
                         } else {
-                            val entity = song.copy(id = 0L).toEntity()
+                            val entity = song.copy(id = 0L).toEntity().copy(isAvailable = true)
                             newSongs.add(entity)
                         }
                     }
@@ -93,12 +94,39 @@ class MusicRepository(
                 }
             )
 
-            // Limpieza de canciones eliminadas del almacenamiento
-            val storedSongs = musicDao.getAllSongs()
-            val validScannedSet = allScannedIds.toSet()
-            val orphanIds = storedSongs.filter { it.id !in validScannedSet && it.id > 0L }.map { it.id }
-            if (orphanIds.isNotEmpty()) {
-                musicDao.deleteSongsByIds(orphanIds)
+            // Reconciliación de disponibilidad (Soft delete / Exclusiones) sin borrar datos de usuario
+            val storedSongs = musicDao.getAllSongsIncludingUnavailable()
+            val successfullyScannedVolumes = scanResult.successfullyScannedVolumes
+            val scannedOrigins = scanResult.scannedOriginKeys
+
+            val normalizedScannedVolumes: Set<String> = successfullyScannedVolumes.map { normalizeVolume(it) }.toSet()
+            val normalizedScannedOrigins: Set<Pair<String, Long>> = scannedOrigins.map { Pair(normalizeVolume(it.first), it.second) }.toSet()
+
+            for (song in storedSongs) {
+                val songVolume = song.volumeName
+                val songMediaStoreId = song.mediaStoreId
+                val normSongVolume = normalizeVolume(songVolume)
+
+                if (songVolume != null && normalizedScannedVolumes.contains(normSongVolume)) {
+                    val wasFoundInMediaStore = songMediaStoreId != null && 
+                        normalizedScannedOrigins.any { origin -> origin.first == normSongVolume && origin.second == songMediaStoreId }
+                    val isExcluded = scanner.isPathExcluded(song.path, currentExcludedPaths)
+
+                    val shouldBeAvailable = wasFoundInMediaStore && !isExcluded
+
+                    if (song.isAvailable != shouldBeAvailable) {
+                        musicDao.updateSongAvailability(song.id, shouldBeAvailable)
+                    }
+                } else if (songVolume == null) {
+                    val isExcluded = scanner.isPathExcluded(song.path, currentExcludedPaths)
+                    val foundByPath = scanResult.songs.any { it.path == song.path }
+                    val shouldBeAvailable = foundByPath && !isExcluded
+                    if (song.isAvailable != shouldBeAvailable) {
+                        musicDao.updateSongAvailability(song.id, shouldBeAvailable)
+                    }
+                }
+                // Si el volumen no fue escaneado con éxito (error, no montado, sin permisos),
+                // no modificamos isAvailable para evitar falsos positivos.
             }
         } catch (e: Exception) {
             Timber.e(e, "refreshMusicDatabase failed after scanning ${allScannedIds.size} songs")
@@ -282,8 +310,16 @@ class MusicRepository(
         duration = duration,
         replayGain = replayGain,
         volumeName = volumeName,
-        mediaStoreId = mediaStoreId
+        mediaStoreId = mediaStoreId,
+        isAvailable = true
     )
+
+    private fun normalizeVolume(vol: String?): String {
+        if (vol.isNullOrBlank() || vol == "external" || vol == "external_primary") {
+            return "external_primary"
+        }
+        return vol
+    }
 
     // ── EQ Presets ──────────────────────────────────────────────────────────────
 

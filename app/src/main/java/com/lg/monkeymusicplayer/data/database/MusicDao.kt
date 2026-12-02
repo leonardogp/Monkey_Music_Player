@@ -5,11 +5,14 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface MusicDao {
-    @Query("SELECT * FROM songs")
+    @Query("SELECT * FROM songs WHERE isAvailable = 1")
     fun getAllSongsFlow(): Flow<List<SongEntity>>
 
-    @Query("SELECT * FROM songs")
+    @Query("SELECT * FROM songs WHERE isAvailable = 1")
     suspend fun getAllSongs(): List<SongEntity>
+
+    @Query("SELECT * FROM songs")
+    suspend fun getAllSongsIncludingUnavailable(): List<SongEntity>
 
     @Query("SELECT id FROM songs")
     suspend fun getAllIds(): List<Long>
@@ -36,6 +39,9 @@ interface MusicDao {
 
     @Query("UPDATE songs SET replayGain = :gain WHERE id = :id")
     suspend fun updateReplayGain(id: Long, gain: Float)
+
+    @Query("UPDATE songs SET isAvailable = :isAvailable WHERE id = :id")
+    suspend fun updateSongAvailability(id: Long, isAvailable: Boolean)
 
     /**
      * OPT-3: Actualiza metadatos de múltiples canciones en una sola transacción.

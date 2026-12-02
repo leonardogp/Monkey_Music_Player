@@ -47,6 +47,11 @@
     <string name="remove_from_favorites">Quitar de favoritos</string>
     <string name="add_to_favorites">Agregar a favoritos</string>
     <string name="add_to_queue">Agregar a la cola</string>
+    <string name="add_folder_to_queue">Agregar carpeta a la cola</string>
+    <string name="add_folder_to_playlist">Agregar carpeta a playlist</string>
+    <string name="no_available_songs_in_folder">Esta carpeta no contiene canciones disponibles</string>
+    <string name="folder_added_to_queue_msg">Se agregaron %d canciones a la cola</string>
+    <string name="folder_added_to_playlist_msg">Se agregaron %1$d canciones a %2$s</string>
     <string name="remove_from_playlist">Eliminar de la playlist</string>
     <string name="edit_tags">Editar etiquetas</string>
     <string name="no_songs">No hay canciones</string>

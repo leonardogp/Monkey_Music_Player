@@ -14,6 +14,12 @@ import com.lg.monkeymusicplayer.util.PermissionHelper
 import timber.log.Timber
 import java.io.File
 
+data class ScanResult(
+    val songs: List<Song>,
+    val successfullyScannedVolumes: Set<String>,
+    val scannedOriginKeys: Set<Pair<String, Long>> // (volumeName, mediaStoreId)
+)
+
 class MusicScanner(private val context: Context) {
 
     fun invalidateGenreCache() {
@@ -39,15 +45,16 @@ class MusicScanner(private val context: Context) {
         existingIds: Set<Long> = emptySet(),
         onProgress: (Int, Int) -> Unit = { _, _ -> },
         onSongsFound: suspend (List<Song>) -> Unit = {}
-    ): List<Song> {
+    ): ScanResult {
         val songs = mutableListOf<Song>()
-        val scannedPaths = mutableSetOf<String>()
+        val successfullyScannedVolumes = mutableSetOf<String>()
+        val scannedOriginKeys = mutableSetOf<Pair<String, Long>>()
 
         val genreMap = loadAllGenres()
 
         if (!PermissionHelper.hasReadPermissions(context)) {
             Timber.w("MusicScanner: scan abortado — permisos no concedidos")
-            return songs
+            return ScanResult(songs, successfullyScannedVolumes, scannedOriginKeys)
         }
 
         // 1. Trigger MediaScanner en directorios principales de almacenamiento
@@ -96,91 +103,76 @@ class MusicScanner(private val context: Context) {
                 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
             }
 
-            // Diagnóstico de conteo de filas en builds de depuración
-            if (BuildConfig.DEBUG) {
-                val rawCount = try {
-                    context.contentResolver.query(
-                        volumeMediaUri,
-                        arrayOf(MediaStore.Audio.Media._ID),
-                        null, null, null
-                    )?.use { it.count } ?: 0
-                } catch (_: Exception) { -1 }
+            try {
+                val cursor = context.contentResolver.query(
+                    volumeMediaUri,
+                    projection,
+                    selection,
+                    null, null
+                )
 
-                val filteredCount = try {
-                    context.contentResolver.query(
-                        volumeMediaUri,
-                        arrayOf(MediaStore.Audio.Media._ID),
-                        selection,
-                        null, null
-                    )?.use { it.count } ?: 0
-                } catch (_: Exception) { -1 }
+                cursor?.use { c ->
+                    val colId       = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                    val colAlbumId  = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+                    val colTitle    = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                    val colArtist   = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+                    val colAlbum    = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+                    val colData     = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
+                    val colDuration = c.getColumnIndex(MediaStore.Audio.Media.DURATION)
 
-                Timber.d("MusicScanner: volume [$volumeName] -> raw rows: $rawCount, music filtered rows: $filteredCount")
-            }
+                    val BATCH_SIZE = 150
+                    val batch = mutableListOf<Song>()
 
-            val cursor = context.contentResolver.query(
-                volumeMediaUri,
-                projection,
-                selection,
-                null, null
-            )
+                    while (c.moveToNext()) {
+                        val fullPath = c.getString(colData) ?: ""
+                        val mediaStoreId = c.getLong(colId)
 
-            cursor?.use { c ->
-                val colId       = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-                val colAlbumId  = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
-                val colTitle    = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
-                val colArtist   = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
-                val colAlbum    = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
-                val colData     = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
-                val colDuration = c.getColumnIndex(MediaStore.Audio.Media.DURATION)
+                        scannedOriginKeys.add(Pair(volumeName, mediaStoreId))
 
-                val BATCH_SIZE = 150
-                val batch = mutableListOf<Song>()
+                        if (fullPath.isNotEmpty() && isPathExcluded(fullPath, excludedPaths)) continue
 
-                while (c.moveToNext()) {
-                    val fullPath = c.getString(colData) ?: ""
+                        val albumId      = c.getLong(colAlbumId)
+                        val durationMs   = if (colDuration != -1) c.getLong(colDuration) else 0L
 
-                    if (fullPath.isNotEmpty() && isPathExcluded(fullPath, excludedPaths)) continue
-                    if (fullPath.isNotEmpty()) scannedPaths.add(fullPath)
+                        batch.add(Song(
+                            id          = 0L,
+                            albumId     = albumId,
+                            title       = c.getString(colTitle)  ?: "Desconocido",
+                            artist      = c.getString(colArtist) ?: "Artista Desconocido",
+                            album       = c.getString(colAlbum)  ?: "Álbum Desconocido",
+                            genre       = genreMap[mediaStoreId] ?: "Sin género",
+                            folder      = if (fullPath.isNotEmpty())
+                                              File(fullPath).parentFile?.name ?: "Raíz"
+                                          else "Desconocida",
+                            path        = ContentUris.withAppendedId(volumeMediaUri, mediaStoreId).toString(),
+                            albumArtUri = ContentUris.withAppendedId(artworkBase, albumId).toString(),
+                            duration    = durationMs,
+                            replayGain  = null,
+                            volumeName  = volumeName,
+                            mediaStoreId = mediaStoreId
+                        ))
 
-                    val mediaStoreId = c.getLong(colId)
-                    val albumId      = c.getLong(colAlbumId)
-                    val durationMs   = if (colDuration != -1) c.getLong(colDuration) else 0L
+                        if (batch.size >= BATCH_SIZE) {
+                            songs.addAll(batch)
+                            onSongsFound(batch.toList())
+                            batch.clear()
+                        }
+                    }
 
-                    batch.add(Song(
-                        id          = 0L,
-                        albumId     = albumId,
-                        title       = c.getString(colTitle)  ?: "Desconocido",
-                        artist      = c.getString(colArtist) ?: "Artista Desconocido",
-                        album       = c.getString(colAlbum)  ?: "Álbum Desconocido",
-                        genre       = genreMap[mediaStoreId] ?: "Sin género",
-                        folder      = if (fullPath.isNotEmpty())
-                                          File(fullPath).parentFile?.name ?: "Raíz"
-                                      else "Desconocida",
-                        path        = ContentUris.withAppendedId(volumeMediaUri, mediaStoreId).toString(),
-                        albumArtUri = ContentUris.withAppendedId(artworkBase, albumId).toString(),
-                        duration    = durationMs,
-                        replayGain  = null,
-                        volumeName  = volumeName,
-                        mediaStoreId = mediaStoreId
-                    ))
-
-                    if (batch.size >= BATCH_SIZE) {
+                    if (batch.isNotEmpty()) {
                         songs.addAll(batch)
                         onSongsFound(batch.toList())
-                        batch.clear()
                     }
                 }
 
-                if (batch.isNotEmpty()) {
-                    songs.addAll(batch)
-                    onSongsFound(batch.toList())
-                }
+                successfullyScannedVolumes.add(volumeName)
+            } catch (e: Exception) {
+                Timber.e(e, "Error scanning volume [$volumeName]")
             }
         }
 
         onProgress(songs.size, songs.size)
-        return songs
+        return ScanResult(songs, successfullyScannedVolumes, scannedOriginKeys)
     }
 
     private fun getStorageDirectories(context: Context): List<File> {
@@ -223,58 +215,45 @@ class MusicScanner(private val context: Context) {
         genreCache?.let {
             if (now - genreCacheTimeMs < GENRE_CACHE_TTL_MS) return it
         }
-        val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-            loadGenresApi29()
-        else
+        val result = try {
             loadGenresLegacy()
+        } catch (e: Exception) {
+            Timber.e(e, "Error loading genres")
+            emptyMap()
+        }
         genreCache = result
         genreCacheTimeMs = now
         return result
     }
 
-    private fun loadGenresApi29(): Map<Long, String> {
-        val result = mutableMapOf<Long, String>()
-        context.contentResolver.query(
-            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-            arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.GENRE),
-            "${MediaStore.Audio.Media.IS_MUSIC} != 0",
-            null, null
-        )?.use { c ->
-            val colId    = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-            val colGenre = c.getColumnIndex(MediaStore.Audio.Media.GENRE)
-            if (colGenre == -1) return loadGenresLegacy()
-            while (c.moveToNext()) {
-                val genre = c.getString(colGenre)
-                if (!genre.isNullOrBlank()) result[c.getLong(colId)] = genre
-            }
-        }
-        return result
-    }
-
     private fun loadGenresLegacy(): Map<Long, String> {
         val result = mutableMapOf<Long, String>()
-        context.contentResolver.query(
-            MediaStore.Audio.Genres.EXTERNAL_CONTENT_URI,
-            arrayOf(MediaStore.Audio.Genres._ID, MediaStore.Audio.Genres.NAME),
-            null, null, null
-        )?.use { gc ->
-            val colId   = gc.getColumnIndexOrThrow(MediaStore.Audio.Genres._ID)
-            val colName = gc.getColumnIndexOrThrow(MediaStore.Audio.Genres.NAME)
-            while (gc.moveToNext()) {
-                val genreId   = gc.getLong(colId)
-                val genreName = gc.getString(colName) ?: continue
-                context.contentResolver.query(
-                    MediaStore.Audio.Genres.Members.getContentUri("external", genreId),
-                    arrayOf(MediaStore.Audio.Genres.Members.AUDIO_ID),
-                    null, null, null
-                )?.use { sc ->
-                    val colAudio = sc.getColumnIndexOrThrow(MediaStore.Audio.Genres.Members.AUDIO_ID)
-                    while (sc.moveToNext()) {
-                        val sid = sc.getLong(colAudio)
-                        if (!result.containsKey(sid)) result[sid] = genreName
+        try {
+            context.contentResolver.query(
+                MediaStore.Audio.Genres.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Audio.Genres._ID, MediaStore.Audio.Genres.NAME),
+                null, null, null
+            )?.use { gc ->
+                val colId   = gc.getColumnIndexOrThrow(MediaStore.Audio.Genres._ID)
+                val colName = gc.getColumnIndexOrThrow(MediaStore.Audio.Genres.NAME)
+                while (gc.moveToNext()) {
+                    val genreId   = gc.getLong(colId)
+                    val genreName = gc.getString(colName) ?: continue
+                    context.contentResolver.query(
+                        MediaStore.Audio.Genres.Members.getContentUri("external", genreId),
+                        arrayOf(MediaStore.Audio.Genres.Members.AUDIO_ID),
+                        null, null, null
+                    )?.use { sc ->
+                        val colAudio = sc.getColumnIndexOrThrow(MediaStore.Audio.Genres.Members.AUDIO_ID)
+                        while (sc.moveToNext()) {
+                            val sid = sc.getLong(colAudio)
+                            if (!result.containsKey(sid)) result[sid] = genreName
+                        }
                     }
                 }
             }
+        } catch (e: Exception) {
+            Timber.e(e, "Error loading legacy genres")
         }
         return result
     }

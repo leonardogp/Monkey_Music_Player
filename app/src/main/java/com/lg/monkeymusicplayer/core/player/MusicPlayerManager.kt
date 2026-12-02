@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Bundle
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
@@ -189,6 +190,13 @@ class MusicPlayerManager(
                     override fun onTimelineChanged(
                         timeline: androidx.media3.common.Timeline, reason: Int
                     ) { updateQueue() }
+
+                    override fun onPlayerError(error: PlaybackException) {
+                        val currentItem = controller?.currentMediaItem
+                        val failedSong = currentItem?.localConfiguration?.tag as? Song
+                        Timber.w(error, "MusicPlayerManager: Playback error for song ${failedSong?.title} (id=${failedSong?.id})")
+                        _isPlaying.value = false
+                    }
                 }
                 playerListener?.let { mediaController.addListener(it) }
 
@@ -339,6 +347,23 @@ class MusicPlayerManager(
             .build()
         player.addMediaItem(mediaItem)
         playlistIndex = playlistIndex + (song.id.toString() to song)
+        if (!player.isPlaying && player.playbackState == Player.STATE_IDLE) {
+            player.prepare()
+        }
+    }
+
+    fun addSongsToQueue(songs: List<Song>) {
+        val player = controller ?: return
+        if (songs.isEmpty()) return
+        val mediaItems = songs.map { song ->
+            MediaItem.Builder()
+                .setMediaId(song.id.toString())
+                .setUri(song.path)
+                .setTag(song)
+                .build()
+        }
+        player.addMediaItems(mediaItems)
+        playlistIndex = playlistIndex + songs.associateBy { it.id.toString() }
         if (!player.isPlaying && player.playbackState == Player.STATE_IDLE) {
             player.prepare()
         }

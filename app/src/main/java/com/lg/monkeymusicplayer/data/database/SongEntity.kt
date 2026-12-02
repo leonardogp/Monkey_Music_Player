@@ -26,5 +26,6 @@ data class SongEntity(
      */
     val replayGain: Float? = null,
     val volumeName: String? = null,
-    val mediaStoreId: Long? = null
+    val mediaStoreId: Long? = null,
+    val isAvailable: Boolean = true
 )

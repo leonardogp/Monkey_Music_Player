@@ -285,15 +285,30 @@ class MusicViewModel @Inject constructor(
         libraryConfigFlow,
         playerState
     ) { content, config, player ->
+        val query = config.searchQuery.trim()
+        val allGenres = content.allSongs.groupBy { it.genre }
+        val allArtists = content.allSongs.groupBy { it.artist }
+        val allAlbums = content.allSongs.groupBy { it.album }
+        val allFolders = content.allSongs.groupBy { it.folder }
+        val allPlaylists = content.playlists
+
+        val filteredGenres = if (query.isBlank()) allGenres else allGenres.filterKeys { it.contains(query, ignoreCase = true) }
+        val filteredArtists = if (query.isBlank()) allArtists else allArtists.filterKeys { it.contains(query, ignoreCase = true) }
+        val filteredAlbums = if (query.isBlank()) allAlbums else allAlbums.filter { (albumName, songs) ->
+            albumName.contains(query, ignoreCase = true) || songs.any { it.artist.contains(query, ignoreCase = true) }
+        }
+        val filteredFolders = if (query.isBlank()) allFolders else allFolders.filterKeys { it.contains(query, ignoreCase = true) }
+        val filteredPlaylists = if (query.isBlank()) allPlaylists else allPlaylists.filter { it.name.contains(query, ignoreCase = true) }
+
         LibraryUiState(
             loadState = config.loadState,
             isInitialLoad = config.isInitialLoad,
             songs = content.songs,
-            genres = content.allSongs.groupBy { it.genre },
-            artists = content.allSongs.groupBy { it.artist },
-            albums = content.allSongs.groupBy { it.album },
-            folders = content.allSongs.groupBy { it.folder },
-            playlists = content.playlists,
+            genres = filteredGenres,
+            artists = filteredArtists,
+            albums = filteredAlbums,
+            folders = filteredFolders,
+            playlists = filteredPlaylists,
             history = content.history,
             currentPlaylistSongs = content.currentPlaylistSongs,
             searchQuery = config.searchQuery,
@@ -393,6 +408,51 @@ class MusicViewModel @Inject constructor(
 
     fun addToQueue(song: Song) {
         playerManager.addToQueue(song)
+    }
+
+    private var isProcessingFolderAction = false
+
+    fun getFolderSongsWithSubfolders(folderKey: String): List<Song> {
+        val normKey = folderKey.trimEnd('/', '\\')
+        return allSongs.value.filter { song ->
+            val normFolder = song.folder.trimEnd('/', '\\')
+            normFolder.equals(normKey, ignoreCase = true) ||
+            normFolder.startsWith("$normKey/", ignoreCase = true) ||
+            normFolder.startsWith("$normKey\\", ignoreCase = true)
+        }
+    }
+
+    fun addFolderToQueue(folderKey: String, onResult: (count: Int) -> Unit) {
+        if (isProcessingFolderAction) return
+        isProcessingFolderAction = true
+        viewModelScope.launch(Dispatchers.Default) {
+            try {
+                val folderSongs = getFolderSongsWithSubfolders(folderKey)
+                withContext(Dispatchers.Main) {
+                    if (folderSongs.isNotEmpty()) {
+                        playerManager.addSongsToQueue(folderSongs)
+                    }
+                    onResult(folderSongs.size)
+                }
+            } finally {
+                isProcessingFolderAction = false
+            }
+        }
+    }
+
+    fun prepareFolderForPlaylist(folderKey: String, onResult: (songs: List<Song>) -> Unit) {
+        if (isProcessingFolderAction) return
+        isProcessingFolderAction = true
+        viewModelScope.launch(Dispatchers.Default) {
+            try {
+                val folderSongs = getFolderSongsWithSubfolders(folderKey)
+                withContext(Dispatchers.Main) {
+                    onResult(folderSongs)
+                }
+            } finally {
+                isProcessingFolderAction = false
+            }
+        }
     }
 
     fun togglePlayPause() {

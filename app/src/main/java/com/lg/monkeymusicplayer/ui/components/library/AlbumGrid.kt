@@ -41,10 +41,10 @@ fun AlbumGrid(albums: Map<String, List<Song>>, onAlbumClick: (String) -> Unit) {
         )
     } else {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            columns = GridCells.Adaptive(minSize = 115.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 32.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(albums.keys.toList()) { album ->
                 val songList = albums[album] ?: emptyList()
@@ -56,10 +56,10 @@ fun AlbumGrid(albums: Map<String, List<Song>>, onAlbumClick: (String) -> Unit) {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(0.82f)
+                        .aspectRatio(0.80f)
                         .clickable { onAlbumClick(album) },
-                    shape = RoundedCornerShape(16.dp),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                    shape = RoundedCornerShape(14.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column {
                         AsyncImage(
@@ -68,18 +68,18 @@ fun AlbumGrid(albums: Map<String, List<Song>>, onAlbumClick: (String) -> Unit) {
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)),
+                                .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)),
                             contentScale = ContentScale.Crop,
                             error = painterResource(R.drawable.ic_monkey_head)
                         )
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
                         ) {
                             Text(
                                 text = album,
-                                style = MaterialTheme.typography.titleSmall,
+                                style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
